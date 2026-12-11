@@ -240,7 +240,9 @@ function openNextMesoSheet({ state, meso, navigate }) {
     build: (api) => [
       el('p', { class: 'sheet__note small muted', style: { marginTop: '0' } },
         'Copies the plan from week ', el('strong', {}, String(meso.weeks.length)),
-        ' — the exercises and set counts you finished on — into a fresh 8 weeks with no numbers. ',
+        ' — the exercises and set counts you finished on — into a fresh 8 weeks. ',
+        'Week 1 starts with your latest numbers showing as faint placeholders, ',
+        'stepping back past anything skipped to the last set you actually did. ',
         el('strong', {}, meso.name), ' is kept in full and moves to your history.'),
 
       !stats.complete && el('p', { class: 'sheet__warn small' },

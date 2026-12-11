@@ -26,8 +26,19 @@ export function uid(prefix = 'id') {
  *
  * `logged` and `skipped` are mutually exclusive; both false means untouched.
  */
-export function makeSet(weight = '', reps = '', slotId = null) {
-  return { id: uid('set'), slotId: slotId || uid('sslot'), weight, reps, logged: false, skipped: false };
+export function makeSet(weight = '', reps = '', slotId = null, carry = null) {
+  return {
+    id: uid('set'),
+    slotId: slotId || uid('sslot'),
+    weight,
+    reps,
+    logged: false,
+    skipped: false,
+    // What this set showed as its faint hint when no earlier week in this
+    // mesocycle has it — i.e. the numbers carried over from the previous
+    // mesocycle. null for every set that isn't a carried week-1 set.
+    carry,
+  };
 }
 
 /** A set counts as performed only if it was actually logged and not skipped. */
@@ -61,7 +72,7 @@ export function makeExercise({ name, muscle, equipment, libId, slotId }, options
   // Accepts a plain set count, or { setCount, values, setSlotIds } where values
   // is [[weight, reps], ...] of starting numbers and setSlotIds is the shared
   // per-set identity to reuse across weeks.
-  const { setCount, values = null, setSlotIds = null } =
+  const { setCount, values = null, setSlotIds = null, carries = null } =
     typeof options === 'number' ? { setCount: options } : options;
   const count = setCount ?? values?.length ?? setSlotIds?.length ?? DEFAULT_SETS;
   return {
@@ -72,7 +83,8 @@ export function makeExercise({ name, muscle, equipment, libId, slotId }, options
     muscle,
     equipment: equipment || '',
     sets: Array.from({ length: count }, (_, i) =>
-      makeSet(values?.[i]?.[0] ?? '', values?.[i]?.[1] ?? '', setSlotIds?.[i] ?? null)),
+      makeSet(values?.[i]?.[0] ?? '', values?.[i]?.[1] ?? '',
+        setSlotIds?.[i] ?? null, carries?.[i] ?? null)),
   };
 }
 
@@ -373,6 +385,9 @@ export function createMeso({ name, split = DEFAULT_SPLIT, library = [] }) {
           exercises: day.exercises.map((ex) => makeExercise(ex, {
             setCount: ex.setCount ?? ex.sets?.length ?? DEFAULT_SETS,
             values: w === 0 ? ex.sets : null,
+            // Carried numbers are hints for week 1 only; week 2 onwards has
+            // week 1 to look back at, exactly as within any mesocycle.
+            carries: w === 0 ? ex.carries : null,
             setSlotIds: ex.setSlotIds,
           })),
         };
@@ -390,8 +405,9 @@ export function createMeso({ name, split = DEFAULT_SPLIT, library = [] }) {
  * rather than what you started it with.
  */
 export function copyMesoAsNew(meso, { name, library = [], sourceWeekIndex = meso.weeks.length - 1 }) {
-  const source = meso.weeks[sourceWeekIndex] ?? meso.weeks[0];
-  const split = source.days.map((day) => ({
+  const week = meso.weeks[sourceWeekIndex] ? sourceWeekIndex : 0;
+  const source = meso.weeks[week];
+  const split = source.days.map((day, dayIndex) => ({
     key: day.key,
     label: day.label,
     exercises: day.exercises.map((ex) => ({
@@ -399,9 +415,28 @@ export function copyMesoAsNew(meso, { name, library = [], sourceWeekIndex = meso
       muscle: ex.muscle,
       equipment: ex.equipment,
       setCount: ex.sets.length,
+      carries: ex.sets.map((set, i) => carryFor(meso, week, dayIndex, ex, set, i)),
     })),
   }));
   return createMeso({ name, split, library });
+}
+
+/**
+ * The numbers a set should start the next mesocycle showing.
+ *
+ * Looks from the source week backwards, which is the same walk that drives the
+ * faint placeholders inside a mesocycle: the most recent week this exact set
+ * slot was actually performed wins, and skipped weeks, skipped days and skipped
+ * sets are stepped over rather than ending the search. If the slot was never
+ * performed, any earlier week with numbers typed into it is used instead — and
+ * that in turn may be a carried value, so numbers survive a whole mesocycle
+ * that was planned but never logged.
+ */
+function carryFor(meso, sourceWeekIndex, dayIndex, exercise, set, index) {
+  // One past the source week, so the walk considers that week itself first.
+  const ref = placeholderSetFor(meso, sourceWeekIndex + 1, dayIndex, exercise, set, index);
+  if (!ref || !setHasNumbers(ref.set)) return null;
+  return { weight: ref.set.weight, reps: ref.set.reps };
 }
 
 /** Totals across a whole mesocycle, for the archive list. */
@@ -801,7 +836,27 @@ export function lastPerformedSet(meso, weekIndex, dayIndex, exercise, set, index
 export function placeholderSetFor(meso, weekIndex, dayIndex, exercise, set, index) {
   return lookBack(meso, weekIndex, dayIndex, exercise, set, index, isPerformed)
     ?? lookBack(meso, weekIndex, dayIndex, exercise, set, index,
-      (s) => setHasNumbers(s) && !s.skipped);
+      (s) => setHasNumbers(s) && !s.skipped)
+    // Nothing earlier in this mesocycle: fall back to what it carried over from
+    // the previous one.
+    ?? carriedReference(meso, dayIndex, exercise, set, index);
+}
+
+/**
+ * The numbers this mesocycle carried in, as a reference shaped like a
+ * look-back hit.
+ *
+ * Week 1 is the only week that stores them, so the lookup goes there rather
+ * than to the set in hand — which matters in week 5 of a mesocycle nothing has
+ * been logged in yet, and when one copied mesocycle is copied again before it
+ * was ever trained.
+ */
+function carriedReference(meso, dayIndex, exercise, set, index) {
+  const first = matchingExercise(meso, 0, dayIndex, exercise);
+  const carry = matchingSet(first, set, index)?.carry;
+  if (!carry || !setHasNumbers(carry)) return null;
+  // No weekIndex: it didn't come from a week of this mesocycle.
+  return { weekIndex: null, carried: true, set: carry };
 }
 
 /**
