@@ -972,7 +972,9 @@ body {
 }
 
 .cardio {
-  margin: 22px 0 8px;
+  /* Sits at the top of the day, so the gap belongs below it — matching the
+     spacing between muscle groups. */
+  margin: 0 0 20px;
   padding: 14px;
   border-radius: var(--r-lg);
   border: 1px solid color-mix(in srgb, var(--cc) 30%, transparent);
