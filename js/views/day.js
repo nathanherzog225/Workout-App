@@ -26,6 +26,10 @@ export function renderDay({ state, route, mount, dock, navigate }) {
   const daySkipped = Boolean(day.skippedAt);
   if (daySkipped) mount.append(renderSkippedBanner(day));
 
+  // Its own module, above the lifting block — cardio comes first in the
+  // session, and it's tracked, not "a set".
+  mount.append(renderCardioCard({ day }));
+
   for (const group of muscleGroups(day.exercises)) {
     mount.append(
       el('div', { class: 'group', style: { '--mc': muscleColor(group.muscle) } },
@@ -45,9 +49,6 @@ export function renderDay({ state, route, mount, dock, navigate }) {
       onClick: () => openAddExerciseSheet({ state, meso, route }),
     }, icon('plus'), 'Add exercise'),
   );
-
-  // Its own module, below the lifting block — cardio is tracked, not "a set".
-  mount.append(renderCardioCard({ day }));
 
   dock.append(renderFinishBar({ meso, day, route, navigate }));
 }
