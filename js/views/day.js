@@ -231,11 +231,14 @@ function renderSetRow({ meso, route, exercise, set, index, daySkipped }) {
 
   // Two different references, deliberately. The placeholder is happy with any
   // earlier numbers (so week 1's seeded values still show through), while the
-  // arrow only ever compares against a set that was genuinely performed.
+  // arrow compares against a set that was genuinely performed — or, with
+  // nothing performed in this mesocycle yet, against what it carried in.
   const hintRef = placeholderSetFor(meso, weekIndex, dayIndex, exercise, set, index);
   const hint = hintRef && setHasNumbers(hintRef.set) ? hintRef.set : null;
-  const performed = lastPerformedSet(meso, weekIndex, dayIndex, exercise, set, index);
-  const trend = weightTrend(set, performed);
+  // May be a week of this mesocycle, or the numbers carried in from the one
+  // before it — renderTrend labels each differently.
+  const reference = lastPerformedSet(meso, weekIndex, dayIndex, exercise, set, index);
+  const trend = weightTrend(set, reference);
 
   const skipped = Boolean(set.skipped);
   const disabled = skipped || daySkipped;
@@ -270,7 +273,7 @@ function renderSetRow({ meso, route, exercise, set, index, daySkipped }) {
     // weight-only — putting it anywhere else invites reading it as reps.
     el('div', { class: 'setfield' },
       field('weight', { inputmode: 'decimal', max: 6 }),
-      trend && !disabled ? renderTrend(trend, performed) : null,
+      trend && !disabled ? renderTrend(trend, reference) : null,
     ),
 
     field('reps', { inputmode: 'numeric', max: 3 }),
@@ -308,16 +311,22 @@ function renderSetRow({ meso, route, exercise, set, index, daySkipped }) {
   );
 }
 
-function renderTrend(trend, performed) {
+function renderTrend(trend, reference) {
   const label = {
     up: 'Heavier than last time',
     down: 'Lighter than last time',
     same: 'Same weight as last time',
   }[trend];
-  const week = performed ? ` (week ${performed.weekIndex + 1}: ${performed.set.weight})` : '';
+  // A carried reference has no week of its own — it came from the mesocycle
+  // before this one, so `weekIndex + 1` would read as week 1 and be a lie.
+  const from = !reference
+    ? ''
+    : reference.carried
+      ? ` (last mesocycle: ${reference.set.weight})`
+      : ` (week ${reference.weekIndex + 1}: ${reference.set.weight})`;
   return el('span', {
     class: `trend trend--${trend}`,
-    title: label + week,
+    title: label + from,
     'aria-label': label,
   }, icon(`trend-${trend}`));
 }

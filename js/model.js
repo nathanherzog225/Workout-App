@@ -881,7 +881,11 @@ function lookBack(meso, weekIndex, dayIndex, exercise, set, index, accept) {
  * Used for the up/same/down weight arrows.
  */
 export function lastPerformedSet(meso, weekIndex, dayIndex, exercise, set, index) {
-  return lookBack(meso, weekIndex, dayIndex, exercise, set, index, isPerformed);
+  return lookBack(meso, weekIndex, dayIndex, exercise, set, index, isPerformed)
+    // Nothing in this mesocycle yet: compare against what it carried in, so
+    // week 1 of a new block still tells you whether you're up or down on
+    // where you finished the last one.
+    ?? carriedReference(meso, dayIndex, exercise, set, index);
 }
 
 /**
