@@ -216,8 +216,9 @@ function dedupeLibrary(state) {
  * Structural schema version. Bumped when new fields are added to saved data.
  *   4 — per-set `slotId` + `skipped`, per-day `skippedAt`
  *   5 — per-day `cardio` block (zone 2 minutes)
+ *   6 — carried starting numbers backfilled onto mesocycles that predate them
  */
-export const STATE_VERSION = 5;
+export const STATE_VERSION = 6;
 
 export function needsStructuralMigration(state) {
   return (state.settings?.stateVersion ?? 0) < STATE_VERSION;
@@ -276,8 +277,58 @@ export function migrateStructure(state) {
     }
   }
 
+  stats.carriesBackfilled = backfillCarries(state);
   state.settings.stateVersion = STATE_VERSION;
   return stats;
+}
+
+/**
+ * Give a mesocycle created before carrying existed the numbers it would have
+ * started with.
+ *
+ * Mesocycles don't record which one they were copied from, so the previous one
+ * by creation date is used — which is the one "Start next mesocycle" copies.
+ * Days are matched by weekday and sets by position, since slot ids are unique
+ * to a mesocycle and can't align across two.
+ *
+ * Conservative by construction: a set is filled only when it is empty, unlogged,
+ * unskipped and has no carry already, so this cannot overwrite a number, a log,
+ * a skip, or a hint that is already there.
+ */
+function backfillCarries(state) {
+  const byAge = [...state.mesos].sort((a, b) =>
+    (a.createdAt || '').localeCompare(b.createdAt || ''));
+
+  let filled = 0;
+  for (let i = 1; i < byAge.length; i++) {
+    const previous = byAge[i - 1];
+    const lastWeek = (previous.weeks?.length ?? 0) - 1;
+    if (lastWeek < 0) continue;
+
+    byAge[i].weeks?.[0]?.days?.forEach((day) => {
+      const fromIndex = previous.weeks[lastWeek].days.findIndex((d) => d.key === day.key);
+      if (fromIndex < 0) return;
+
+      for (const exercise of day.exercises ?? []) {
+        const source = previous.weeks[lastWeek].days[fromIndex].exercises
+          .find((e) => (exercise.libId ? e.libId === exercise.libId : e.name === exercise.name));
+        if (!source) continue;
+
+        exercise.sets.forEach((set, i) => {
+          if (set.carry || set.logged || set.skipped || setHasNumbers(set)) return;
+          const sourceSet = source.sets[i];
+          if (!sourceSet) return;
+          // One past the last week, so that week is considered first and the
+          // walk back behaves exactly as it does for a new mesocycle.
+          const ref = placeholderSetFor(previous, lastWeek + 1, fromIndex, source, sourceSet, i);
+          if (!ref || !setHasNumbers(ref.set)) return;
+          set.carry = { weight: ref.set.weight, reps: ref.set.reps };
+          filled += 1;
+        });
+      }
+    });
+  }
+  return filled;
 }
 
 export const SEED_VERSION = 1;
