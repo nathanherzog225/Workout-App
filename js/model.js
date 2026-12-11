@@ -607,7 +607,9 @@ export function isDayStarted(day) {
  *
  * Deliberately does not touch individual sets: the day carries one timestamp,
  * so unskipping restores the exact prior state with nothing to reconstruct.
- * Sets you already logged stay logged and keep counting as performed.
+ * Sets you already logged stay logged and are still yours — but a skipped day
+ * is not a record of what you did, so `lookBack` steps over the whole day and
+ * those sets never become the reference for a later week.
  */
 export function skipDay(day) {
   day.skippedAt = new Date().toISOString();
@@ -811,6 +813,11 @@ function matchingSet(exercise, set, index) {
  */
 function lookBack(meso, weekIndex, dayIndex, exercise, set, index, accept) {
   for (let w = weekIndex - 1; w >= 0; w--) {
+    // A skipped workout is not a record of what you did, so the whole day is
+    // stepped over — including sets that were logged before Skip workout was
+    // pressed. Those logs are kept in the day itself and come back on unskip;
+    // they just don't count as the last thing you did.
+    if (getDay(meso, w, dayIndex)?.skippedAt) continue;
     const earlier = matchingExercise(meso, w, dayIndex, exercise);
     const candidate = matchingSet(earlier, set, index);
     if (candidate && accept(candidate)) return { weekIndex: w, set: candidate };
