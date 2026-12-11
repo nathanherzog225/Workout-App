@@ -1,5 +1,5 @@
 /* Offline shell for the PWA. Bump CACHE when shipping changes. */
-const CACHE = 'workout-app-v12';
+const CACHE = 'workout-app-v13';
 
 const CORE = [
   '.',
