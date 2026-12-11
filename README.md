@@ -34,10 +34,21 @@ selected, and also pops once when finishing the last day of a week.
 
 **References look back per set, not per week.** Each set finds the most recent
 earlier week where *that same set slot* was actually performed — `logged` and
-not `skipped` — so skipped weeks and skipped sets are stepped over rather than
-blanking the reference. That one lookup drives the weight arrows, the faint
-placeholders, and the fallback after a skip. It reads live state, so editing a
-set in a finished week immediately updates what later weeks show.
+not `skipped` — so skipped sets are stepped over rather than blanking the
+reference. A skipped *workout* is stepped over whole, sets logged before Skip
+was pressed included: those logs stay in the day and return on unskip, but a
+skipped day is not a record of what you did. That one lookup drives the weight
+arrows, the faint placeholders, and the fallback after a skip. It reads live
+state, so editing a set in a finished week immediately updates what later weeks
+show.
+
+**A new mesocycle starts from the last thing you actually did.** Copying a
+mesocycle carries each set's most recent performed numbers into week 1 as faint
+placeholders, using that same per-set walk — so a set you did last week shows
+last week's numbers, and one you skipped shows the last week you really did it.
+The fields stay empty; the numbers are hints, and logging a blank set adopts
+them. Only a set with nothing performed and nothing typed anywhere is left
+blank.
 
 **Swap / add / remove** an exercise asks whether to apply to just this day or
 the rest of the mesocycle. All three route through one guard (`editableWeeks`
